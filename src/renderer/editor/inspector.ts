@@ -86,6 +86,7 @@ import {
   DEFAULT_CURVED_SHADOW,
   type ShapeShadow,
 } from '@shared/shapeShadow.js';
+import { setTextOutline, TEXT_OUTLINE_PROPERTIES, textOutline, type TextOutline } from '@shared/textOutline.js';
 import { mediaNaturalSize } from './mediaNatural.js';
 import { releaseDecodedVideo } from '../player/decodedVideoPool.js';
 import { LINE_SPACING_MAX, LINE_SPACING_MIN, lineSpacingValue } from '@shared/lineHeight.js';
@@ -581,6 +582,9 @@ export class Inspector {
         ));
       } else if (sameType && first.type === 'text') {
         this.host.appendChild(this.multiTextSection(
+          selected as Array<Extract<SlideElement, { type: 'text' }>>,
+        ));
+        this.host.appendChild(this.textOutlineSection(
           selected as Array<Extract<SlideElement, { type: 'text' }>>,
         ));
         this.host.appendChild(this.shadowSection(
@@ -1214,6 +1218,37 @@ export class Inspector {
       ));
     }
 
+    // A stroke around the stroke: its colour, and how far it reaches past the
+    // line on each side. Giving either one a value turns the outline on; a
+    // width with no colour yet is white, a colour with no width yet half the
+    // line's width.
+    const outline = document.createElement('div');
+    outline.className = 'compact-field-row stroke-outline-fields';
+    const outlineColor = colorField('Outline', shared((shape) => shape.strokeOutline?.color ?? null), (value) =>
+      this.store.updateSelected((element) => {
+        if (element.type !== 'shape') return;
+        if (!value) delete element.strokeOutline;
+        else element.strokeOutline = { color: value, width: element.strokeOutline?.width ?? defaultOutlineWidth(element) };
+      }, { label: value ? 'Change stroke outline colour' : 'Remove stroke outline' }),
+      { clear: { kind: 'none', label: 'No outline' } },
+    );
+    outlineColor.classList.add('field-color-stacked');
+    outline.appendChild(outlineColor);
+    outline.appendChild(numberField('WIDTH', shared((shape) => shape.strokeOutline?.width ?? null), (value) =>
+      this.store.updateSelected((element) => {
+        if (element.type !== 'shape') return;
+        if (!(value > 0)) delete element.strokeOutline;
+        else element.strokeOutline = { color: element.strokeOutline?.color ?? '#ffffff', width: value };
+      }, { label: 'Change stroke outline width' }), {
+      unit: 'px',
+      step: 0.5,
+      placeholder: 'None',
+      onClear: () => this.store.updateSelected((element) => {
+        if (element.type === 'shape') delete element.strokeOutline;
+      }, { label: 'Remove stroke outline' }),
+    }));
+    section.content.appendChild(outline);
+
     // Caps go on open ends only: a closed outline has none.
     const capped = (['start', 'end'] as const).filter((end) => shapes.every((shape) => openEnds(shape)[end]));
     if (capped.length > 0) {
@@ -1352,6 +1387,46 @@ export class Inspector {
    * blur. The values live in the element's CSS (see `shapeShadow.ts`), so the
    * canvas, the player and the HTML round trip need nothing new.
    */
+  /**
+   * A stroke around the strokes of the letters, as a line's Outline is
+   * around its stroke: its colour, and how far it reaches past each glyph's
+   * edge. Either value turns it on; a width with no colour yet is white, a
+   * colour with no width yet two pixels. It is the whole box's, like its shadow.
+   */
+  private textOutlineSection(texts: Array<Extract<SlideElement, { type: 'text' }>>): HTMLElement {
+    const section = optionSection('Text outline', 'text-outline-options');
+    const current = texts.map((text) => textOutline(text.style));
+    const write = (element: SlideElement, outline: TextOutline | null): void => {
+      if (element.type !== 'text') return;
+      setTextOutline(element.style, outline);
+      // The theme may rewrite a text box's pinned styles; an outline is the author's.
+      for (const property of TEXT_OUTLINE_PROPERTIES) recordTextOverride(element, property, outline !== null);
+    };
+    const row = document.createElement('div');
+    row.className = 'compact-field-row text-outline-fields';
+    const color = colorField('Color', commonValue(current.map((outline) => outline?.color ?? null)), (value) =>
+      this.store.updateSelected((element) => {
+        if (element.type !== 'text') return;
+        write(element, value ? { color: value, width: textOutline(element.style)?.width ?? 2 } : null);
+      }, { label: value ? 'Change text outline colour' : 'Remove text outline' }),
+      { clear: { kind: 'none', label: 'No outline' } },
+    );
+    color.classList.add('field-color-stacked');
+    row.appendChild(color);
+    row.appendChild(numberField('WIDTH', commonValue(current.map((outline) => outline?.width ?? null)), (value) =>
+      this.store.updateSelected((element) => {
+        if (element.type !== 'text') return;
+        write(element, value > 0 ? { color: textOutline(element.style)?.color ?? '#ffffff', width: value } : null);
+      }, { label: 'Change text outline width' }), {
+      unit: 'px',
+      step: 0.5,
+      placeholder: 'None',
+      onClear: () => this.store.updateSelected((element) => write(element, null), { label: 'Remove text outline' }),
+    }));
+    section.content.appendChild(row);
+    return section.section;
+  }
+
   private shadowSection(
     targets: Array<Extract<SlideElement, { type: 'shape' | 'text' }>>,
     /** A shape's shadow, the shadow of a text box's glyphs, or of its filled box. */
@@ -2773,6 +2848,7 @@ export class Inspector {
         if (selectedLineHeight?.mixed) lineHeightField.querySelector('input')!.placeholder = 'Mixed';
         layout.content.appendChild(lineHeightField);
         wrap.append(typography.section, layout.section, this.textBoxSection(el));
+        wrap.appendChild(this.textOutlineSection([el]));
         wrap.appendChild(this.shadowSection([el], 'text'));
         // A box shadow needs a box: it appears once the text has a fill or a border.
         if (hasTextBox(el.style)) wrap.appendChild(this.shadowSection([el], 'box'));
@@ -3228,6 +3304,11 @@ function typeSections(): HTMLElement {
   const el = document.createElement('div');
   el.className = 'insp-type-sections';
   return el;
+}
+
+/** A new outline's width: half the line's, at least a pixel, to the half pixel. */
+function defaultOutlineWidth(shape: ShapeEl): number {
+  return Math.max(1, Math.round(shape.strokeWidth) / 2);
 }
 
 /** A compact, ellipsized media path that reveals and copies its full value. */

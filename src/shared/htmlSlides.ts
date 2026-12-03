@@ -1535,7 +1535,7 @@ export const PRESENTATIONAL_STYLE = new Set([
   // Drop the clip and the "gradient" is a solid box over the words.
   'background-clip', '-webkit-background-clip', '-webkit-text-fill-color',
   'text-shadow', '-webkit-text-stroke', '-webkit-text-stroke-width',
-  '-webkit-text-stroke-color', 'border', 'border-radius', 'border-color', 'border-width',
+  '-webkit-text-stroke-color', 'paint-order', 'border', 'border-radius', 'border-color', 'border-width',
   'border-style', 'border-top', 'border-right', 'border-bottom', 'border-left',
   'box-shadow', 'filter', 'mix-blend-mode', 'padding',
   'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
@@ -1926,6 +1926,7 @@ function elementFromMeasured(
       ...(node.dataset.endCap === 'dot' || node.dataset.endCap === 'bar' ? { endCap: node.dataset.endCap } : {}),
       ...(arrowHeadNamed(node.dataset.startHead) ? { startHead: node.dataset.startHead as ArrowHead } : {}),
       ...(arrowHeadNamed(node.dataset.endHead) ? { endHead: node.dataset.endHead as ArrowHead } : {}),
+      ...strokeOutlineFrom(node.dataset.outlineColor, node.dataset.outlineWidth),
     };
   }
 
@@ -2385,6 +2386,8 @@ function elementToHtml(
         + (element.endCap ? ` data-end-cap="${element.endCap}"` : '')
         + (element.startHead ? ` data-start-head="${element.startHead}"` : '')
         + (element.endHead ? ` data-end-head="${element.endHead}"` : '')
+        + (element.strokeOutline ? attr('data-outline-color', element.strokeOutline.color)
+          + ` data-outline-width="${element.strokeOutline.width}"` : '')
         + attr('data-path', element.path)
         + (element.pathSize ? ` data-path-size="${element.pathSize.w},${element.pathSize.h}"` : '')
         // Paint effects live on the wrapper rather than the nested SVG. Give
@@ -2665,6 +2668,12 @@ function valignFrom(value: string | undefined): 'top' | 'middle' | 'bottom' {
 function shapeKind(value: string | undefined): 'rect' | 'ellipse' | 'line' | 'arrow' | 'path' | 'brace' {
   const kinds = ['rect', 'ellipse', 'line', 'arrow', 'path', 'brace'] as const;
   return kinds.find((kind) => kind === value) ?? 'rect';
+}
+
+/** A line's outline, from a page's data-outline-color and data-outline-width; nothing unless both make sense. */
+function strokeOutlineFrom(color: string | undefined, width: string | undefined): { strokeOutline?: { color: string; width: number } } {
+  const size = Number(width);
+  return color && Number.isFinite(size) && size > 0 ? { strokeOutline: { color, width: size } } : {};
 }
 
 /** An arrowhead other than the triangle, which a page says by saying nothing. */

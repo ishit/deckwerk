@@ -93,6 +93,9 @@ export function shapeSvg(el: Shape, options: { drawProgress?: number } = {}): st
         + (el.radius ? ` rx="${el.radius}"` : '') + ` ${paint}/>`;
   }
 
+  const outline = strokeOutlineOf(el);
+  if (outline && node) node = `<g class="stroke-outline">${strokeOutlineSvg(node, outline)}</g>${node}`;
+
   // Inline SVG participates in a text baseline. That adds a ~14px line box
   // offset when the wrapper is only 1-2px tall, making a correctly positioned
   // line render below its numeric endpoints. Shapes are graphics, so block
@@ -104,6 +107,127 @@ export function shapeSvg(el: Shape, options: { drawProgress?: number } = {}): st
 }
 
 type XY = { x: number; y: number };
+
+/**
+ * The outline a shape's stroke is drawn with, when it has one to draw: a line,
+ * an arrow, a curve, a path or a brace with a visible stroke. Boxes and
+ * ellipses have a border, not a line, and take none.
+ */
+export function strokeOutlineOf(el: Shape): { color: string; width: number } | null {
+  const outline = el.strokeOutline;
+  if (!outline || !(outline.width > 0) || !el.stroke || !(el.strokeWidth > 0)) return null;
+  return el.shape === 'rect' || el.shape === 'ellipse' ? null : outline;
+}
+
+/**
+ * The casing under a drawn line: the same marks, in the outline's colour,
+ * grown by its width on every side — a stroke drawn that much wider each
+ * way, a filled head or dot (and a brush's filled outline) ringed by a stroke
+ * twice that wide. Laid under the line it reads as a stroke around the stroke.
+ *
+ * Built from the line's own markup, so every way a line is drawn (heads,
+ * dots, bars, dashes, a brush, a pencil, a marker) gets the same casing, and
+ * Line Draw's partial line has a partial casing. What the line's marks do not
+ * cover — a fill, a filter's grain or softness, see-through ink — is left
+ * out: the casing is solid colour, and a closed path's inside stays its own.
+ *
+ * A round end grown this way is exactly the line's end grown. A square
+ * (butt) end is not, so a straight line and a marker stroke run on by the
+ * width at each end, and a dash grows into its gaps by the same amount; a
+ * curve's square ends sit inside a dot or a head, which cover them.
+ */
+export function strokeOutlineSvg(node: string, outline: { color: string; width: number }): string {
+  const grow = outline.width;
+  const color = escapeAttr(outline.color);
+  const n = (value: number): string => String(Math.round(value * 100) / 100 + 0);
+  return node.replace(/<([a-z]+)\b([^>]*?)(\/?)>/gi, (whole, tag: string, rest: string, closing: string) => {
+    const attrs = new Map<string, string>();
+    for (const match of rest.matchAll(/([a-zA-Z][a-zA-Z0-9:-]*)="([^"]*)"/g)) attrs.set(match[1], match[2]);
+    // A group only carries see-through ink: the casing is solid.
+    if (tag === 'g') return `<g>`;
+    if (!closing) return whole;
+    if ((attrs.get('class') ?? '').split(/\s+/).includes('shape-fill')) return '';
+    const stroked = (attrs.get('stroke') ?? 'none') !== 'none';
+    const filled = (attrs.get('fill') ?? 'none') !== 'none';
+    if (!stroked && !filled) return '';
+    for (const drop of ['class', 'filter', 'opacity', 'stroke-opacity', 'fill-opacity', 'mask']) attrs.delete(drop);
+    if (!stroked) {
+      // A head, a dot, a brush stroke: its shape, ringed.
+      attrs.set('fill', color);
+      attrs.set('stroke', color);
+      attrs.set('stroke-width', n(grow * 2));
+      attrs.set('stroke-linejoin', 'round');
+    } else {
+      const width = Number(attrs.get('stroke-width') ?? 1);
+      attrs.set('fill', 'none');
+      attrs.set('stroke', color);
+      attrs.set('stroke-width', n(width + grow * 2));
+      const butt = (attrs.get('stroke-linecap') ?? 'butt') === 'butt';
+      const dashes = (attrs.get('stroke-dasharray') ?? '').split(/[\s,]+/).filter(Boolean).map(Number);
+      // The line itself runs on by the width at each end: a straight line, or a
+      // marker's stroke (a curve keeps its ends inside a dot or a head).
+      let runsOn = false;
+      if (butt && tag === 'line') {
+        const [x1, y1, x2, y2] = ['x1', 'y1', 'x2', 'y2'].map((key) => Number(attrs.get(key) ?? 0));
+        const length = Math.hypot(x2 - x1, y2 - y1);
+        if (length > 0) {
+          const ux = (x2 - x1) / length * grow;
+          const uy = (y2 - y1) / length * grow;
+          attrs.set('x1', n(x1 - ux));
+          attrs.set('y1', n(y1 - uy));
+          attrs.set('x2', n(x2 + ux));
+          attrs.set('y2', n(y2 + uy));
+          runsOn = true;
+        }
+      } else if (butt && tag === 'path' && /\bshape-stroke\b/.test(rest)) {
+        const extended = runOnEnds(attrs.get('d') ?? '', grow);
+        if (extended) {
+          attrs.set('d', extended);
+          runsOn = true;
+        }
+      }
+      if (butt && dashes.length >= 2 && dashes.every((value) => Number.isFinite(value))) {
+        // Each dash grown by the width at both ends, out of the gaps.
+        attrs.set('stroke-dasharray', dashes.map((value, index) =>
+          n(index % 2 === 0 ? value + grow * 2 : Math.max(0, value - grow * 2))).join(' '));
+        if (!runsOn) attrs.set('stroke-dashoffset', n(grow));
+      }
+    }
+    const written = [...attrs].map(([key, value]) => ` ${key}="${value}"`).join('');
+    return `<${tag}${written}/>`;
+  });
+}
+
+/** Path data whose open runs each go on `by` further, straight, at both ends. */
+function runOnEnds(d: string, by: number): string | null {
+  const runs = parsePath(d);
+  if (!runs) return null;
+  for (const run of runs) {
+    if (run.closed || run.nodes.length < 2) continue;
+    // Out of the end, away from the first of these that is not on it: the
+    // end's own handle, then the next anchor's, then that anchor.
+    const ahead = (from: XY, towards: Array<XY | undefined>): XY | null => {
+      for (const toward of towards) {
+        if (!toward) continue;
+        const length = Math.hypot(toward.x - from.x, toward.y - from.y);
+        if (length > 1e-9) {
+          return { x: from.x - (toward.x - from.x) / length * by, y: from.y - (toward.y - from.y) / length * by };
+        }
+      }
+      return null;
+    };
+    const first = run.nodes[0];
+    const second = run.nodes[1];
+    const before = ahead(first, [first.out, second.in, second]);
+    const last = run.nodes[run.nodes.length - 1];
+    const penult = run.nodes[run.nodes.length - 2];
+    const after = ahead(last, [last.in, penult.out, penult]);
+    if (before) run.nodes.unshift({ x: before.x, y: before.y });
+    if (after) run.nodes.push({ x: after.x, y: after.y });
+  }
+  return serializePath(runs);
+}
+
 
 /** Where a curved line stops inside a head's tail, the way it runs there, and where it leaves the curve to get there. */
 type Stop = { point: XY; run: XY; ease: number };

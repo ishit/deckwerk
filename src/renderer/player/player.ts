@@ -141,7 +141,9 @@ interface VideoWarmTarget {
 
 /** Paint a text can change without moving a single glyph. */
 const TEXT_PAINT = new Set(['color', 'background', 'background-color', 'filter', 'opacity', 'text-shadow',
-  'border-color', 'box-shadow', 'text-decoration-color', '-webkit-text-stroke-color']);
+  'border-color', 'box-shadow', 'text-decoration-color', '-webkit-text-stroke-color',
+  // A text's outline is paint too: a stroke under its letters, moving none of them.
+  '-webkit-text-stroke', 'paint-order']);
 
 /**
  * Everything about a text that decides where its glyphs land: its box size,
@@ -1400,7 +1402,9 @@ export class Player {
     // styled stroke, drawn apart from its fill.
     const gradientChanged = from.type === 'shape' && to.type === 'shape'
       && (Boolean(from.fillGradient || to.fillGradient)
-        || strokeStyleOf(from) !== 'pen' || strokeStyleOf(to) !== 'pen');
+        || strokeStyleOf(from) !== 'pen' || strokeStyleOf(to) !== 'pen'
+        // An outline is a second drawing under the line: it crossfades too.
+        || Boolean(from.strokeOutline || to.strokeOutline));
     if (from.type === 'shape' && to.type === 'shape' && !gradientChanged) {
       const paint = (shape: typeof from): Keyframe => ({
         // A shape with no fill blends from (or to) the same colour, clear.
@@ -2442,7 +2446,10 @@ function traceOutline(
   }
   const lengths = traces.map((trace) => trace.getTotalLength?.() ?? 0);
   const total = lengths.reduce((sum, length) => sum + length, 0);
-  const caps = [...svg.querySelectorAll<SVGElement>(':scope > :is(.arrowhead, .line-cap), :scope > .stroke-ink > :is(.arrowhead, .line-cap)')];
+  // Caps, and the outline around the stroke, wait for the trace to finish.
+  const caps = [...svg.querySelectorAll<SVGElement>(
+    ':scope > :is(.arrowhead, .line-cap, .stroke-outline), :scope > .stroke-ink > :is(.arrowhead, .line-cap)',
+  )];
   const restore = (): void => {
     for (const trace of traces) trace.remove();
     mask?.remove();

@@ -31,6 +31,7 @@ export function shapeToTextBox(shape: ShapeEl): TextEl {
     path: _path, pathSize: _pathSize, arrowStart: _arrowStart, arrowEnd: _arrowEnd, arrowSize: _arrowSize,
     control: _control, braceDepth: _braceDepth, strokeStyle: _strokeStyle, strokeDash: _strokeDash,
     startCap: _startCap, endCap: _endCap, startHead: _startHead, endHead: _endHead,
+    strokeOutline: _strokeOutline,
     ...base
   } = shape;
   const style: Style = { ...shape.style };

@@ -375,6 +375,14 @@ const ShapeElement = BaseElement.extend({
   strokeStyle: z.enum(STROKE_STYLES).optional(),
   /** A dashed or a dotted stroke; absent is solid. */
   strokeDash: z.enum(STROKE_DASHES).optional(),
+  /**
+   * A second stroke around the stroke, as a road is cased on a map: `width`
+   * pixels (in the shape's own units, like `strokeWidth`) of `color` on each
+   * side of the line, its heads and its caps, drawn underneath them. Lines,
+   * arrows, curves, paths and braces take it; absent is none. See
+   * `strokeOutlineSvg` in shapeSvg.ts.
+   */
+  strokeOutline: z.object({ color: z.string(), width: z.number().positive() }).optional(),
   arrowStart: z.boolean().default(false),
   arrowEnd: z.boolean().default(false),
   /**

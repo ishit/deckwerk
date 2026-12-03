@@ -251,7 +251,7 @@ export function measureSlides(doc: Document): MeasuredSlide[] {
     'overflow-wrap', 'writing-mode', 'text-orientation', 'list-style-type',
     'list-style-position', 'display', 'margin-top', 'margin-right',
     'margin-bottom', 'margin-left', '-webkit-text-stroke',
-    '-webkit-text-stroke-width', '-webkit-text-stroke-color',
+    '-webkit-text-stroke-width', '-webkit-text-stroke-color', 'paint-order',
   ];
   const COMPUTED_BOX_STYLE = [
     'background-color', 'background-image', 'background-size',
@@ -274,6 +274,7 @@ export function measureSlides(doc: Document): MeasuredSlide[] {
     'font-variant': ['normal'],
     'font-variant-ligatures': ['normal'],
     'text-shadow': ['none'],
+    'paint-order': ['normal'],
     'writing-mode': ['horizontal-tb'],
     'text-orientation': ['mixed'],
     'background-size': ['auto', 'auto auto'],

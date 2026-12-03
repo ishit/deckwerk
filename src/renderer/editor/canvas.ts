@@ -8895,6 +8895,7 @@ function sameStructure(a: Slide, b: Slide, ignoreHtml = false): boolean {
         x.arrowStart !== y.arrowStart || x.arrowEnd !== y.arrowEnd || x.strokeStyle !== y.strokeStyle ||
         x.strokeDash !== y.strokeDash || x.startCap !== y.startCap || x.endCap !== y.endCap ||
         x.startHead !== y.startHead || x.endHead !== y.endHead ||
+        JSON.stringify(x.strokeOutline ?? null) !== JSON.stringify(y.strokeOutline ?? null) ||
         Boolean(x.control) !== Boolean(y.control)
       ) return false;
     }
