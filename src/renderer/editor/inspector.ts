@@ -603,8 +603,19 @@ export class Inspector {
     } else {
       this.host.appendChild(sectionTitle(el.type));
     }
-    this.host.appendChild(this.geometrySection(selected));
+    const geometry = this.geometrySection(selected);
     const specific = this.typeSection(el);
+    // Text is edited for its words first, so Typography leads and Geometry
+    // follows it; every other kind keeps Geometry at the top.
+    const typography = el.type === 'text'
+      ? specific?.querySelector('.text-typography-options')?.parentElement
+      : null;
+    if (typography) {
+      const lead = typeSections();
+      lead.appendChild(typography);
+      this.host.appendChild(lead);
+    }
+    this.host.appendChild(geometry);
     if (specific) this.host.appendChild(specific);
   }
 

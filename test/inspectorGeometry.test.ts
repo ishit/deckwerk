@@ -93,6 +93,16 @@ describe('the Geometry section', () => {
     }
   });
 
+  it('follows Typography for text, and leads for every other kind', () => {
+    const { store, host } = setup();
+    const headings = (): string[] =>
+      [...host.querySelectorAll<HTMLElement>('.insp-subtitle')].map((heading) => heading.textContent ?? '');
+    store.select(['text']);
+    expect(headings().slice(0, 2)).toEqual(['Typography', 'Geometry']);
+    store.select(['rect']);
+    expect(headings()[0]).toBe('Geometry');
+  });
+
   it('shows the rotation on the dial, its hand along the object\'s own right-hand side', () => {
     const { store, host } = setup();
     store.select(['image']);
