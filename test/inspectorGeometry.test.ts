@@ -93,12 +93,12 @@ describe('the Geometry section', () => {
     }
   });
 
-  it('follows Typography for text, and leads for every other kind', () => {
+  it('follows Typography, Paragraph and Box for text, and leads for every other kind', () => {
     const { store, host } = setup();
     const headings = (): string[] =>
       [...host.querySelectorAll<HTMLElement>('.insp-subtitle')].map((heading) => heading.textContent ?? '');
     store.select(['text']);
-    expect(headings().slice(0, 2)).toEqual(['Typography', 'Geometry']);
+    expect(headings().slice(0, 4)).toEqual(['Typography', 'Paragraph', 'Box', 'Geometry']);
     store.select(['rect']);
     expect(headings()[0]).toBe('Geometry');
   });
